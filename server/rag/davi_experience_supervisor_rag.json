@@ -1,0 +1,55 @@
+{
+  "store_id": "davi_experience_supervisor_rag",
+  "owner": "ROLLERO Assets LLC",
+  "module_scope": "experience",
+  "vector_spec": {
+    "embedding_model": "text-embedding-3-large",
+    "dimensions": 3072,
+    "distance_metric": "cosine"
+  },
+  "guardrails": {
+    "fair_housing_act_fha": {
+      "enabled": true,
+      "prohibited_factors": [
+        "race",
+        "color",
+        "national_origin",
+        "religion",
+        "sex",
+        "familial_status",
+        "disability"
+      ],
+      "neutrality_mandate": "All resident inquiries, maintenance prioritization, and screening explanations must rely solely on objective lease terms, published fee schedules, and documented compliance rules."
+    },
+    "domain_separation": {
+      "resident_blocked_topics": [
+        "property_noi",
+        "debt_service_coverage",
+        "owner_distributions",
+        "capital_calls",
+        "property_valuation_models",
+        "other_resident_pii"
+      ],
+      "owner_blocked_topics": [
+        "individual_resident_pii",
+        "resident_credit_scores",
+        "resident_utility_bills",
+        "raw_income_verification_documents",
+        "specific_resident_payment_methods"
+      ]
+    },
+    "escalation_rules": {
+      "escalate_to_role": "EXPERIENCE_MANAGER",
+      "triggers": [
+        "emergency_habitability_issue",
+        "disputed_ledger_charge",
+        "verification_provider_outage",
+        "legal_or_fha_complaint"
+      ]
+    }
+  },
+  "slas": {
+    "resident_support_response_sla": "Immediate 24/7 conversational resolution; manager escalation within 4 business hours.",
+    "owner_distribution_reporting_sla": "Monthly owner financial packages staged by business day 5 and published by business day 8."
+  }
+}

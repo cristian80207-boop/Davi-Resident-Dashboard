@@ -1,0 +1,6 @@
+{
+  "name": "Davi Resident & Owner Experience",
+  "description": "Multi-tenant resident services, 120-day income verification, and owner KPI dashboard for Davidson AI and ROLLERO Assets LLC.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

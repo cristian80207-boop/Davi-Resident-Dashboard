@@ -1,0 +1,25 @@
+{
+  "store_id": "rag_resident_services",
+  "module_scope": "experience",
+  "policies": {
+    "rent_payment_gateway": {
+      "nacha_ach_rules": "ACH web debits require account validation via Plaid Instant Auth or micro-deposit verification prior to authorization. Settlement clears in 1-2 business days.",
+      "pci_dss_level_1": "Cardholder data (CHD) and sensitive authentication data (SAD) are tokenized client-side via Stripe/Pluto Pay SDKs before submission. Rollero OS never stores raw card numbers.",
+      "grace_period": "Rent is due on the 1st of each month with a 5-day grace period ending at 11:59 PM on the 5th."
+    },
+    "maintenance_slas": {
+      "EMERGENCY": "Active water intrusion, loss of heat below 55F, gas odor, or electrical hazard — 2-hour on-site response.",
+      "URGENT": "Appliance outage, non-critical HVAC fault, or lock malfunction — 24-hour resolution target.",
+      "ROUTINE": "Cosmetic repairs, fixture adjustments, or general upkeep — 3 business days."
+    },
+    "community_and_amenities": {
+      "quiet_hours": "10:00 PM to 7:00 AM daily across all residential floors and courtyards.",
+      "parking": "Assigned covered stall per lease addendum; guest permits valid for 48 hours via Resident Portal.",
+      "amenities": "Clubhouse lounge, fitness studio, and coworking booths may be reserved up to 14 days in advance.",
+      "utilities": "Water and trash are billed via property allocation; electricity and fiber internet are resident-metered."
+    },
+    "lease_renewals": {
+      "notice_window": "Renewal offers issue 90 days prior to lease end; standard 60-day written notice required for non-renewal."
+    }
+  }
+}

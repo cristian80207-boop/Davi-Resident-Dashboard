@@ -1,0 +1,331 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user identity and tenant RBAC binding within Rollero OS.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": {
+          "type": "string",
+          "enum": [
+            "SUPER_ADMIN",
+            "TENANT_ADMIN",
+            "EXPERIENCE_MANAGER",
+            "PROPERTY_OWNER_INVESTOR",
+            "RESIDENT",
+            "AUDIT_OBSERVER"
+          ]
+        },
+        "accessibleProperties": { "type": "array", "description": "Bounded list of up to 20 property IDs." },
+        "unitId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "tenantId", "role", "accessibleProperties", "createdAt", "updatedAt"]
+    },
+    "TenantWorkspace": {
+      "title": "TenantWorkspace",
+      "description": "Multi-tenant portfolio configuration, commercial packaging tier, and SLA settings.",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tier": { "type": "string", "enum": ["CORE_STANDARD", "PREMIUM_PAYMENTS", "FULL_SUITE_ADDON"] },
+        "unitCount": { "type": "integer" },
+        "pupmRateCents": { "type": "integer" },
+        "brandingDomain": { "type": "string", "maxLength": 140 },
+        "recertificationLeadDays": { "type": "integer" },
+        "distributionSlaDays": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tenantId", "name", "ownerUid", "tier", "unitCount", "pupmRateCents", "recertificationLeadDays", "distributionSlaDays", "createdAt", "updatedAt"]
+    },
+    "ResidentProfile": {
+      "title": "ResidentProfile",
+      "description": "Unit-level resident identity, lease mapping, and isolated PII record.",
+      "type": "object",
+      "properties": {
+        "residentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "residentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "managerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "unitId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "leaseStart": { "type": "string", "maxLength": 32 },
+        "leaseEnd": { "type": "string", "maxLength": 32 },
+        "monthlyRentCents": { "type": "integer" },
+        "leaseStatus": { "type": "string", "enum": ["ACTIVE", "RENEWAL_PENDING", "NOTICE_GIVEN"] },
+        "programType": { "type": "string", "enum": ["MARKET_RATE", "HUD_50059", "LIHTC"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["residentId", "tenantId", "tenantOwnerUid", "residentUid", "managerUid", "propertyId", "propertyName", "unitId", "fullName", "leaseStart", "leaseEnd", "monthlyRentCents", "leaseStatus", "programType", "createdAt", "updatedAt"]
+    },
+    "OwnerProfile": {
+      "title": "OwnerProfile",
+      "description": "External property owner / LP investor entity holdings and distribution metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "investorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entityName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "ownershipPct": { "type": "number" },
+        "accessibleProperties": { "type": "array", "description": "Assigned property IDs (max 20)." },
+        "preferredDistributionMethod": { "type": "string", "enum": ["ACH_WIRE", "REINVEST"] },
+        "ytdDistributionsCents": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "tenantId", "tenantOwnerUid", "investorUid", "entityName", "ownershipPct", "accessibleProperties", "preferredDistributionMethod", "ytdDistributionsCents", "createdAt", "updatedAt"]
+    },
+    "VerificationCycle": {
+      "title": "VerificationCycle",
+      "description": "Automated 120-day income and asset recertification workflow with consent guardrails.",
+      "type": "object",
+      "properties": {
+        "verificationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "residentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "managerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unitId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "residentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "daysRemaining": { "type": "integer" },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["AWAITING_CONSENT", "CONSENT_SIGNED", "OUTREACH_DISPATCHED", "COMPLETED", "EXPIRED"] },
+        "consentReleaseId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "consentExpiresAt": { "type": "string", "maxLength": 64 },
+        "plaidStatus": { "type": "string", "enum": ["BLOCKED_NO_CONSENT", "READY", "VERIFIED"] },
+        "argyleStatus": { "type": "string", "enum": ["BLOCKED_NO_CONSENT", "READY", "VERIFIED"] },
+        "workNumberStatus": { "type": "string", "enum": ["BLOCKED_NO_CONSENT", "READY", "VERIFIED"] },
+        "lastDispatchChannel": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["verificationId", "tenantId", "tenantOwnerUid", "residentUid", "managerUid", "propertyId", "unitId", "residentName", "daysRemaining", "dueDate", "status", "plaidStatus", "argyleStatus", "workNumberStatus", "createdAt", "updatedAt"]
+    },
+    "VerificationRelease": {
+      "title": "VerificationRelease",
+      "description": "Cryptographically signed resident authorization release stored prior to third-party outreach.",
+      "type": "object",
+      "properties": {
+        "releaseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "verificationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "residentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unitId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "signerFullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "authorizedProviders": { "type": "array", "description": "Enumerated employers, banks, and verification APIs (max 10)." },
+        "signatureDigestSha256": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "signedAtUtc": { "type": "string", "maxLength": 64 },
+        "expiresAtUtc": { "type": "string", "maxLength": 64 },
+        "revoked": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["releaseId", "tenantId", "tenantOwnerUid", "verificationId", "residentUid", "unitId", "signerFullName", "authorizedProviders", "signatureDigestSha256", "signedAtUtc", "expiresAtUtc", "revoked", "createdAt"]
+    },
+    "PaymentLedger": {
+      "title": "PaymentLedger",
+      "description": "Tokenized PCI-DSS Level 1 card and NACHA-validated ACH payment ledger entry.",
+      "type": "object",
+      "properties": {
+        "paymentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "residentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "managerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unitId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "amountCents": { "type": "integer" },
+        "methodType": { "type": "string", "enum": ["NACHA_ACH", "TOKENIZED_CARD"] },
+        "tokenizedRef": { "type": "string", "minLength": 4, "maxLength": 80 },
+        "nachaValidationStatus": { "type": "string", "enum": ["PLAID_INSTANT_VERIFIED", "MICRO_DEPOSIT_VERIFIED", "CARD_TOKENIZED"] },
+        "settlementRef": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "status": { "type": "string", "enum": ["SETTLED", "PENDING_CLEARING", "SCHEDULED"] },
+        "billingPeriod": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["paymentId", "tenantId", "tenantOwnerUid", "residentUid", "managerUid", "propertyId", "unitId", "amountCents", "methodType", "tokenizedRef", "nachaValidationStatus", "settlementRef", "status", "billingPeriod", "createdAt", "updatedAt"]
+    },
+    "KpiSnapshot": {
+      "title": "KpiSnapshot",
+      "description": "Aggregated property performance metrics, NOI, occupancy, WALT, and staged owner statements.",
+      "type": "object",
+      "properties": {
+        "snapshotId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "investorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "auditorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "periodLabel": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "occupancyRatePct": { "type": "number" },
+        "noiCents": { "type": "integer" },
+        "waltMonths": { "type": "number" },
+        "grossRentCents": { "type": "integer" },
+        "operatingExpenseCents": { "type": "integer" },
+        "distributionAmountCents": { "type": "integer" },
+        "capitalCallStatus": { "type": "string", "enum": ["NONE_ACTIVE", "FUNDED", "CALL_ISSUED"] },
+        "statementStatus": { "type": "string", "enum": ["DRAFT", "STAGED_FOR_APPROVAL", "PUBLISHED"] },
+        "commentarySummary": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["snapshotId", "tenantId", "tenantOwnerUid", "investorUid", "auditorUid", "propertyId", "propertyName", "periodLabel", "occupancyRatePct", "noiCents", "waltMonths", "grossRentCents", "operatingExpenseCents", "distributionAmountCents", "capitalCallStatus", "statementStatus", "createdAt", "updatedAt"]
+    },
+    "MaintenanceOrder": {
+      "title": "MaintenanceOrder",
+      "description": "Unit-level maintenance work order or amenity reservation request.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "residentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "managerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unitId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["PLUMBING", "HVAC", "ELECTRICAL", "APPLIANCE", "AMENITY_BOOKING"] },
+        "priority": { "type": "string", "enum": ["ROUTINE", "URGENT", "EMERGENCY"] },
+        "status": { "type": "string", "enum": ["OPEN", "IN_PROGRESS", "COMPLETED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "tenantId", "tenantOwnerUid", "residentUid", "managerUid", "propertyId", "unitId", "title", "category", "priority", "status", "createdAt", "updatedAt"]
+    },
+    "DocumentRecord": {
+      "title": "DocumentRecord",
+      "description": "SHA-256 verified document metadata record with chain-of-custody lock status.",
+      "type": "object",
+      "properties": {
+        "documentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "auditorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unitId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "category": { "type": "string", "enum": ["LEASE_CONTRACT", "HUD_50059", "PAYMENT_RECEIPT", "PROPERTY_INSURANCE", "TAX_DISCLOSURE", "OWNER_STATEMENT"] },
+        "year": { "type": "integer" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "storagePath": { "type": "string", "minLength": 8, "maxLength": 240 },
+        "sha256Checksum": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "integrityStatus": { "type": "string", "enum": ["VERIFIED", "LOCKED_CHECKSUM_MISMATCH"] },
+        "accessScope": { "type": "string", "enum": ["RESIDENT_PERSONAL", "OWNER_SCOPED_VAULT", "PORTFOLIO_WIDE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["documentId", "tenantId", "tenantOwnerUid", "ownerUid", "auditorUid", "propertyId", "category", "year", "title", "storagePath", "sha256Checksum", "integrityStatus", "accessScope", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable append-only audit trail entry conforming to Rollero OS Governance Framework.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestampUtc": { "type": "string", "maxLength": 64 },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "auditorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "managerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorRole": { "type": "string", "maxLength": 40 },
+        "actorIp": { "type": "string", "maxLength": 64 },
+        "actionType": {
+          "type": "string",
+          "enum": [
+            "VERIFICATION_RELEASE_SIGNED",
+            "THIRD_PARTY_OUTREACH_DISPATCHED",
+            "OWNER_STATEMENT_PUBLISHED",
+            "CUSTOM_CLAIM_MODIFIED",
+            "DOCUMENT_CHECKSUM_MISMATCH",
+            "PAYMENT_SETTLED",
+            "DOCUMENT_REGISTERED"
+          ]
+        },
+        "resourceAffected": { "type": "string", "minLength": 4, "maxLength": 240 },
+        "payloadSha256": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "providerTarget": { "type": "string", "maxLength": 120 },
+        "consentValidUntil": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logId", "timestampUtc", "tenantId", "tenantOwnerUid", "auditorUid", "managerUid", "actorUid", "actorRole", "actorIp", "actionType", "resourceAffected", "payloadSha256", "createdAt"]
+    },
+    "ConnectionTest": {
+      "title": "ConnectionTest",
+      "description": "Startup Firestore server connectivity probe document.",
+      "type": "object",
+      "properties": {
+        "status": { "type": "string", "maxLength": 32 }
+      },
+      "required": ["status"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User RBAC profile bindings and tenant assignments."
+    },
+    "/tenants/{tenantId}": {
+      "schema": { "$ref": "#/entities/TenantWorkspace" },
+      "description": "Tenant workspace root configuration and packaging tier."
+    },
+    "/tenants/{tenantId}/resident_profiles/{residentId}": {
+      "schema": { "$ref": "#/entities/ResidentProfile" },
+      "description": "Unit-level resident identities and lease mappings."
+    },
+    "/tenants/{tenantId}/owner_profiles/{ownerId}": {
+      "schema": { "$ref": "#/entities/OwnerProfile" },
+      "description": "External property owner and LP holdings."
+    },
+    "/tenants/{tenantId}/verifications_120day/{verificationId}": {
+      "schema": { "$ref": "#/entities/VerificationCycle" },
+      "description": "Automated 120-day income and asset recertification workflows."
+    },
+    "/tenants/{tenantId}/verification_vault_releases/{releaseId}": {
+      "schema": { "$ref": "#/entities/VerificationRelease" },
+      "description": "Signed third-party verification release digests."
+    },
+    "/tenants/{tenantId}/payment_ledgers/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentLedger" },
+      "description": "Tokenized card and NACHA-validated ACH payment logs."
+    },
+    "/tenants/{tenantId}/kpi_snapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/KpiSnapshot" },
+      "description": "Aggregated property KPIs and owner distribution statements."
+    },
+    "/tenants/{tenantId}/maintenance_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/MaintenanceOrder" },
+      "description": "Unit-level maintenance work orders and amenity bookings."
+    },
+    "/tenants/{tenantId}/document_registry/{documentId}": {
+      "schema": { "$ref": "#/entities/DocumentRecord" },
+      "description": "SHA-256 document registry and chain-of-custody records."
+    },
+    "/tenants/{tenantId}/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable append-only audit trail."
+    },
+    "/test/connection": {
+      "schema": { "$ref": "#/entities/ConnectionTest" },
+      "description": "Read-only connection verification document."
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "store_id": "rag_income_verification_flow",
+  "module_scope": "experience",
+  "regulatory_frameworks": ["HUD 50059", "LIHTC Section 42"],
+  "workflow_rules": {
+    "trigger_window_days": 120,
+    "zero_unauthorized_outreach": "Davi AI and property staff are strictly prohibited from contacting employers, payroll processors, or banks without an active, unexpired, resident-signed electronic release form logged in verification_vault_releases.",
+    "consent_expiration": "Written consent automatically expires 90 days from the signature timestamp or upon completion of the recertification cycle, whichever occurs first.",
+    "primary_automated_apis": [
+      { "provider": "Plaid", "purpose": "Asset & depository balance verification" },
+      { "provider": "Argyle", "purpose": "Direct payroll & paystub connection" },
+      { "provider": "Equifax Work Number", "purpose": "Automated employment & income verification" }
+    ],
+    "secondary_manual_channels": [
+      "Encrypted Fax Engine",
+      "Secure SMTP Direct Email",
+      "Provider Manual Portal"
+    ],
+    "required_documentation_checklist": [
+      "Signed Electronic Release & Consent Authorization",
+      "Last 4 consecutive paystubs or Argyle direct payroll sync",
+      "Most recent 6 months checking/savings statements or Plaid asset verification",
+      "Signed Tenant Income Certification (TIC / HUD 50059)"
+    ]
+  }
+}

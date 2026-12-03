@@ -1,0 +1,16 @@
+{
+  "store_id": "rag_owner_statements",
+  "module_scope": "experience",
+  "reporting_cadence": {
+    "monthly_statement_staging": "Owner Reporting Agent compiles property ledger data by business day 5 and stages packages for EXPERIENCE_MANAGER approval.",
+    "distribution_payout_window": "Net distributable cash flow settles via ACH/Wire within the configured Distribution SLA (typically 10 business days post-month close).",
+    "tax_schedules": "Schedule K-1 packages and annual property tax/insurance disclosures are hashed with SHA-256 and published to Owner Scoped Vaults by March 15."
+  },
+  "kpi_definitions": {
+    "NOI": "Gross Operating Income minus Operating Expenses (excluding debt service and capital expenditures).",
+    "Occupancy_Rate": "Physically occupied residential units divided by total rentable units.",
+    "WALT": "Weighted Average Lease Term measured in months remaining weighted by monthly base rent.",
+    "Capital_Call": "Formal LP equity contribution notice for capital improvements or reserve replenishment."
+  },
+  "privacy_constraint": "Owner reports contain strictly aggregated property-level and portfolio-level figures. Individual resident names, unit-level payment methods, credit scores, and HUD income documents are excluded."
+}

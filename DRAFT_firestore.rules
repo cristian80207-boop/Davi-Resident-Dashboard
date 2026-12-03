@@ -1,0 +1,679 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase 3: Primitive Definitions & Identity Helpers
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSha256(hash) {
+      return hash is string && hash.size() == 64 && hash.matches('^[a-f0-9]{64}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedSuperAdmin() {
+      return isVerified() && request.auth.token.email == 'crisis80215@gmail.com';
+    }
+
+    function hasUserProfile() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedSuperAdmin() || (isVerified() && hasUserProfile() && userProfile().role == 'SUPER_ADMIN');
+    }
+
+    function isTenantMember(tenantId) {
+      return isVerified() && hasUserProfile() && userProfile().tenantId == tenantId;
+    }
+
+    function isTenantAdmin(tenantId) {
+      return isSuperAdmin() || (
+        isTenantMember(tenantId) && userProfile().role == 'TENANT_ADMIN'
+      ) || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/tenants/$(tenantId)) &&
+        get(/databases/$(database)/documents/tenants/$(tenantId)).data.ownerUid == request.auth.uid
+      );
+    }
+
+    function isExperienceManager(tenantId) {
+      return isTenantAdmin(tenantId) || (isTenantMember(tenantId) && userProfile().role == 'EXPERIENCE_MANAGER');
+    }
+
+    function isAuditObserver(tenantId) {
+      return isTenantAdmin(tenantId) || (isTenantMember(tenantId) && userProfile().role == 'AUDIT_OBSERVER');
+    }
+
+    function isPropertyOwner(tenantId) {
+      return isTenantMember(tenantId) && userProfile().role == 'PROPERTY_OWNER_INVESTOR';
+    }
+
+    function isResident(tenantId) {
+      return isTenantMember(tenantId) && userProfile().role == 'RESIDENT';
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase 2 & 4: Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidRole(role) {
+      return role in ['SUPER_ADMIN', 'TENANT_ADMIN', 'EXPERIENCE_MANAGER', 'PROPERTY_OWNER_INVESTOR', 'RESIDENT', 'AUDIT_OBSERVER'];
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'tenantId', 'role', 'accessibleProperties', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'tenantId', 'role', 'accessibleProperties', 'unitId', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && isValidId(data.tenantId)
+        && isValidRole(data.role)
+        && data.accessibleProperties is list && data.accessibleProperties.size() <= 20
+        && (data.accessibleProperties.size() == 0 || (data.accessibleProperties[0] is string && data.accessibleProperties[0].size() <= 64))
+        && (!('unitId' in data) || (data.unitId is string && data.unitId.size() <= 64 && data.unitId.matches('^[a-zA-Z0-9_\\-]*$')))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTenantWorkspace(data) {
+      return data.keys().hasAll(['tenantId', 'name', 'ownerUid', 'tier', 'unitCount', 'pupmRateCents', 'recertificationLeadDays', 'distributionSlaDays', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['tenantId', 'name', 'ownerUid', 'tier', 'unitCount', 'pupmRateCents', 'brandingDomain', 'recertificationLeadDays', 'distributionSlaDays', 'createdAt', 'updatedAt'])
+        && isValidId(data.tenantId)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 140
+        && isValidId(data.ownerUid)
+        && data.tier in ['CORE_STANDARD', 'PREMIUM_PAYMENTS', 'FULL_SUITE_ADDON']
+        && data.unitCount is int && data.unitCount >= 1 && data.unitCount <= 100000
+        && data.pupmRateCents is int && data.pupmRateCents >= 0 && data.pupmRateCents <= 10000
+        && (!('brandingDomain' in data) || (data.brandingDomain is string && data.brandingDomain.size() <= 140))
+        && data.recertificationLeadDays is int && data.recertificationLeadDays >= 30 && data.recertificationLeadDays <= 180
+        && data.distributionSlaDays is int && data.distributionSlaDays >= 1 && data.distributionSlaDays <= 45
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidResidentProfile(data) {
+      return data.keys().hasAll(['residentId', 'tenantId', 'tenantOwnerUid', 'residentUid', 'managerUid', 'propertyId', 'propertyName', 'unitId', 'fullName', 'leaseStart', 'leaseEnd', 'monthlyRentCents', 'leaseStatus', 'programType', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['residentId', 'tenantId', 'tenantOwnerUid', 'residentUid', 'managerUid', 'propertyId', 'propertyName', 'unitId', 'fullName', 'email', 'leaseStart', 'leaseEnd', 'monthlyRentCents', 'leaseStatus', 'programType', 'createdAt', 'updatedAt'])
+        && isValidId(data.residentId)
+        && isValidId(data.tenantId)
+        && isValidId(data.tenantOwnerUid)
+        && isValidId(data.residentUid)
+        && isValidId(data.managerUid)
+        && isValidId(data.propertyId)
+        && data.propertyName is string && data.propertyName.size() >= 1 && data.propertyName.size() <= 120
+        && isValidId(data.unitId)
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && (!('email' in data) || (data.email is string && data.email.size() <= 200))
+        && data.leaseStart is string && data.leaseStart.size() <= 32
+        && data.leaseEnd is string && data.leaseEnd.size() <= 32
+        && data.monthlyRentCents is int && data.monthlyRentCents >= 0 && data.monthlyRentCents <= 5000000
+        && data.leaseStatus in ['ACTIVE', 'RENEWAL_PENDING', 'NOTICE_GIVEN']
+        && data.programType in ['MARKET_RATE', 'HUD_50059', 'LIHTC']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOwnerProfile(data) {
+      return data.keys().hasAll(['ownerId', 'tenantId', 'tenantOwnerUid', 'investorUid', 'entityName', 'ownershipPct', 'accessibleProperties', 'preferredDistributionMethod', 'ytdDistributionsCents', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'tenantId', 'tenantOwnerUid', 'investorUid', 'entityName', 'ownershipPct', 'accessibleProperties', 'preferredDistributionMethod', 'ytdDistributionsCents', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidId(data.tenantId)
+        && isValidId(data.tenantOwnerUid)
+        && isValidId(data.investorUid)
+        && data.entityName is string && data.entityName.size() >= 2 && data.entityName.size() <= 140
+        && (data.ownershipPct is float || data.ownershipPct is int) && data.ownershipPct >= 0 && data.ownershipPct <= 100
+        && data.accessibleProperties is list && data.accessibleProperties.size() <= 20
+        && (data.accessibleProperties.size() == 0 || (data.accessibleProperties[0] is string && data.accessibleProperties[0].size() <= 64))
+        && data.preferredDistributionMethod in ['ACH_WIRE', 'REINVEST']
+        && data.ytdDistributionsCents is int && data.ytdDistributionsCents >= 0 && data.ytdDistributionsCents <= 10000000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVerificationCycle(data) {
+      return data.keys().hasAll(['verificationId', 'tenantId', 'tenantOwnerUid', 'residentUid', 'managerUid', 'propertyId', 'unitId', 'residentName', 'daysRemaining', 'dueDate', 'status', 'plaidStatus', 'argyleStatus', 'workNumberStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['verificationId', 'tenantId', 'tenantOwnerUid', 'residentUid', 'managerUid', 'propertyId', 'unitId', 'residentName', 'daysRemaining', 'dueDate', 'status', 'consentReleaseId', 'consentExpiresAt', 'plaidStatus', 'argyleStatus', 'workNumberStatus', 'lastDispatchChannel', 'createdAt', 'updatedAt'])
+        && isValidId(data.verificationId)
+        && isValidId(data.tenantId)
+        && isValidId(data.tenantOwnerUid)
+        && isValidId(data.residentUid)
+        && isValidId(data.managerUid)
+        && isValidId(data.propertyId)
+        && isValidId(data.unitId)
+        && data.residentName is string && data.residentName.size() >= 2 && data.residentName.size() <= 120
+        && data.daysRemaining is int && data.daysRemaining >= 0 && data.daysRemaining <= 365
+        && data.dueDate is string && data.dueDate.size() <= 32
+        && data.status in ['AWAITING_CONSENT', 'CONSENT_SIGNED', 'OUTREACH_DISPATCHED', 'COMPLETED', 'EXPIRED']
+        && (!('consentReleaseId' in data) || (data.consentReleaseId is string && data.consentReleaseId.size() <= 128 && data.consentReleaseId.matches('^[a-zA-Z0-9_\\-]*$')))
+        && (!('consentExpiresAt' in data) || (data.consentExpiresAt is string && data.consentExpiresAt.size() <= 64))
+        && data.plaidStatus in ['BLOCKED_NO_CONSENT', 'READY', 'VERIFIED']
+        && data.argyleStatus in ['BLOCKED_NO_CONSENT', 'READY', 'VERIFIED']
+        && data.workNumberStatus in ['BLOCKED_NO_CONSENT', 'READY', 'VERIFIED']
+        && (!('lastDispatchChannel' in data) || (data.lastDispatchChannel is string && data.lastDispatchChannel.size() <= 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVerificationRelease(data) {
+      return data.keys().hasAll(['releaseId', 'tenantId', 'tenantOwnerUid', 'verificationId', 'residentUid', 'unitId', 'signerFullName', 'authorizedProviders', 'signatureDigestSha256', 'signedAtUtc', 'expiresAtUtc', 'revoked', 'createdAt'])
+        && data.keys().hasOnly(['releaseId', 'tenantId', 'tenantOwnerUid', 'verificationId', 'residentUid', 'unitId', 'signerFullName', 'authorizedProviders', 'signatureDigestSha256', 'signedAtUtc', 'expiresAtUtc', 'revoked', 'createdAt'])
+        && isValidId(data.releaseId)
+        && isValidId(data.tenantId)
+        && isValidId(data.tenantOwnerUid)
+        && isValidId(data.verificationId)
+        && isValidId(data.residentUid)
+        && isValidId(data.unitId)
+        && data.signerFullName is string && data.signerFullName.size() >= 2 && data.signerFullName.size() <= 120
+        && data.authorizedProviders is list && data.authorizedProviders.size() >= 1 && data.authorizedProviders.size() <= 10
+        && data.authorizedProviders[0] is string && data.authorizedProviders[0].size() <= 80
+        && isValidSha256(data.signatureDigestSha256)
+        && data.signedAtUtc is string && data.signedAtUtc.size() <= 64
+        && data.expiresAtUtc is string && data.expiresAtUtc.size() <= 64
+        && data.revoked is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPaymentLedger(data) {
+      return data.keys().hasAll(['paymentId', 'tenantId', 'tenantOwnerUid', 'residentUid', 'managerUid', 'propertyId', 'unitId', 'amountCents', 'methodType', 'tokenizedRef', 'nachaValidationStatus', 'settlementRef', 'status', 'billingPeriod', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['paymentId', 'tenantId', 'tenantOwnerUid', 'residentUid', 'managerUid', 'propertyId', 'unitId', 'amountCents', 'methodType', 'tokenizedRef', 'nachaValidationStatus', 'settlementRef', 'status', 'billingPeriod', 'createdAt', 'updatedAt'])
+        && isValidId(data.paymentId)
+        && isValidId(data.tenantId)
+        && isValidId(data.tenantOwnerUid)
+        && isValidId(data.residentUid)
+        && isValidId(data.managerUid)
+        && isValidId(data.propertyId)
+        && isValidId(data.unitId)
+        && data.amountCents is int && data.amountCents > 0 && data.amountCents <= 5000000
+        && data.methodType in ['NACHA_ACH', 'TOKENIZED_CARD']
+        && data.tokenizedRef is string && data.tokenizedRef.size() >= 4 && data.tokenizedRef.size() <= 80
+        && data.nachaValidationStatus in ['PLAID_INSTANT_VERIFIED', 'MICRO_DEPOSIT_VERIFIED', 'CARD_TOKENIZED']
+        && data.settlementRef is string && data.settlementRef.size() >= 4 && data.settlementRef.size() <= 64
+        && data.status in ['SETTLED', 'PENDING_CLEARING', 'SCHEDULED']
+        && data.billingPeriod is string && data.billingPeriod.size() >= 2 && data.billingPeriod.size() <= 32
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidKpiSnapshot(data) {
+      return data.keys().hasAll(['snapshotId', 'tenantId', 'tenantOwnerUid', 'investorUid', 'auditorUid', 'propertyId', 'propertyName', 'periodLabel', 'occupancyRatePct', 'noiCents', 'waltMonths', 'grossRentCents', 'operatingExpenseCents', 'distributionAmountCents', 'capitalCallStatus', 'statementStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['snapshotId', 'tenantId', 'tenantOwnerUid', 'investorUid', 'auditorUid', 'propertyId', 'propertyName', 'periodLabel', 'occupancyRatePct', 'noiCents', 'waltMonths', 'grossRentCents', 'operatingExpenseCents', 'distributionAmountCents', 'capitalCallStatus', 'statementStatus', 'commentarySummary', 'createdAt', 'updatedAt'])
+        && isValidId(data.snapshotId)
+        && isValidId(data.tenantId)
+        && isValidId(data.tenantOwnerUid)
+        && isValidId(data.investorUid)
+        && isValidId(data.auditorUid)
+        && isValidId(data.propertyId)
+        && data.propertyName is string && data.propertyName.size() >= 2 && data.propertyName.size() <= 120
+        && data.periodLabel is string && data.periodLabel.size() >= 2 && data.periodLabel.size() <= 40
+        && (data.occupancyRatePct is float || data.occupancyRatePct is int) && data.occupancyRatePct >= 0 && data.occupancyRatePct <= 100
+        && data.noiCents is int && data.noiCents >= -1000000000 && data.noiCents <= 10000000000
+        && (data.waltMonths is float || data.waltMonths is int) && data.waltMonths >= 0 && data.waltMonths <= 240
+        && data.grossRentCents is int && data.grossRentCents >= 0 && data.grossRentCents <= 10000000000
+        && data.operatingExpenseCents is int && data.operatingExpenseCents >= 0 && data.operatingExpenseCents <= 10000000000
+        && data.distributionAmountCents is int && data.distributionAmountCents >= 0 && data.distributionAmountCents <= 10000000000
+        && data.capitalCallStatus in ['NONE_ACTIVE', 'FUNDED', 'CALL_ISSUED']
+        && data.statementStatus in ['DRAFT', 'STAGED_FOR_APPROVAL', 'PUBLISHED']
+        && (!('commentarySummary' in data) || (data.commentarySummary is string && data.commentarySummary.size() <= 2000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMaintenanceOrder(data) {
+      return data.keys().hasAll(['orderId', 'tenantId', 'tenantOwnerUid', 'residentUid', 'managerUid', 'propertyId', 'unitId', 'title', 'category', 'priority', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orderId', 'tenantId', 'tenantOwnerUid', 'residentUid', 'managerUid', 'propertyId', 'unitId', 'title', 'category', 'priority', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.orderId)
+        && isValidId(data.tenantId)
+        && isValidId(data.tenantOwnerUid)
+        && isValidId(data.residentUid)
+        && isValidId(data.managerUid)
+        && isValidId(data.propertyId)
+        && isValidId(data.unitId)
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 160
+        && data.category in ['PLUMBING', 'HVAC', 'ELECTRICAL', 'APPLIANCE', 'AMENITY_BOOKING']
+        && data.priority in ['ROUTINE', 'URGENT', 'EMERGENCY']
+        && data.status in ['OPEN', 'IN_PROGRESS', 'COMPLETED']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDocumentRecord(data) {
+      return data.keys().hasAll(['documentId', 'tenantId', 'tenantOwnerUid', 'ownerUid', 'auditorUid', 'propertyId', 'category', 'year', 'title', 'storagePath', 'sha256Checksum', 'integrityStatus', 'accessScope', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['documentId', 'tenantId', 'tenantOwnerUid', 'ownerUid', 'auditorUid', 'propertyId', 'unitId', 'category', 'year', 'title', 'storagePath', 'sha256Checksum', 'integrityStatus', 'accessScope', 'createdAt', 'updatedAt'])
+        && isValidId(data.documentId)
+        && isValidId(data.tenantId)
+        && isValidId(data.tenantOwnerUid)
+        && isValidId(data.ownerUid)
+        && isValidId(data.auditorUid)
+        && isValidId(data.propertyId)
+        && (!('unitId' in data) || (data.unitId is string && data.unitId.size() <= 64 && data.unitId.matches('^[a-zA-Z0-9_\\-]*$')))
+        && data.category in ['LEASE_CONTRACT', 'HUD_50059', 'PAYMENT_RECEIPT', 'PROPERTY_INSURANCE', 'TAX_DISCLOSURE', 'OWNER_STATEMENT']
+        && data.year is int && data.year >= 2000 && data.year <= 2100
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.storagePath is string && data.storagePath.size() >= 8 && data.storagePath.size() <= 240
+        && isValidSha256(data.sha256Checksum)
+        && data.integrityStatus in ['VERIFIED', 'LOCKED_CHECKSUM_MISMATCH']
+        && data.accessScope in ['RESIDENT_PERSONAL', 'OWNER_SCOPED_VAULT', 'PORTFOLIO_WIDE']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['logId', 'timestampUtc', 'tenantId', 'tenantOwnerUid', 'auditorUid', 'managerUid', 'actorUid', 'actorRole', 'actorIp', 'actionType', 'resourceAffected', 'payloadSha256', 'createdAt'])
+        && data.keys().hasOnly(['logId', 'timestampUtc', 'tenantId', 'tenantOwnerUid', 'auditorUid', 'managerUid', 'actorUid', 'actorRole', 'actorIp', 'actionType', 'resourceAffected', 'payloadSha256', 'providerTarget', 'consentValidUntil', 'createdAt'])
+        && isValidId(data.logId)
+        && data.timestampUtc is string && data.timestampUtc.size() <= 64
+        && isValidId(data.tenantId)
+        && isValidId(data.tenantOwnerUid)
+        && isValidId(data.auditorUid)
+        && isValidId(data.managerUid)
+        && isValidId(data.actorUid)
+        && data.actorRole is string && data.actorRole.size() >= 2 && data.actorRole.size() <= 40
+        && data.actorIp is string && data.actorIp.size() >= 3 && data.actorIp.size() <= 64
+        && data.actionType in ['VERIFICATION_RELEASE_SIGNED', 'THIRD_PARTY_OUTREACH_DISPATCHED', 'OWNER_STATEMENT_PUBLISHED', 'CUSTOM_CLAIM_MODIFIED', 'DOCUMENT_CHECKSUM_MISMATCH', 'PAYMENT_SETTLED', 'DOCUMENT_REGISTERED']
+        && data.resourceAffected is string && data.resourceAffected.size() >= 4 && data.resourceAffected.size() <= 240
+        && isValidSha256(data.payloadSha256)
+        && (!('providerTarget' in data) || (data.providerTarget is string && data.providerTarget.size() <= 120))
+        && (!('consentValidUntil' in data) || (data.consentValidUntil is string && data.consentValidUntil.size() <= 64))
+        && data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Connection Probe
+    // -------------------------------------------------------------------------
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // -------------------------------------------------------------------------
+    // Users RBAC Directory
+    // -------------------------------------------------------------------------
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isSuperAdmin() || (isVerified() && request.auth.uid == uid));
+      allow list: if isBootstrappedSuperAdmin() || (isVerified() && resource.data.uid == request.auth.uid);
+      allow create: if isValidId(uid) && isVerified() && isValidUserProfile(incoming()) && (
+        isBootstrappedSuperAdmin() || (
+          request.auth.uid == uid
+          && incoming().uid == request.auth.uid
+          && incoming().role == 'RESIDENT'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+        )
+      );
+      allow update: if isValidId(uid) && isVerified() && isValidUserProfile(incoming()) && (
+        (isSuperAdmin() && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time) ||
+        (request.auth.uid == uid
+          && incoming().uid == existing().uid
+          && incoming().role == existing().role
+          && incoming().tenantId == existing().tenantId
+          && incoming().accessibleProperties == existing().accessibleProperties
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+      );
+      allow delete: if isValidId(uid) && isSuperAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Multi-Tenant Root & Sub-Collections
+    // -------------------------------------------------------------------------
+    match /tenants/{tenantId} {
+      allow get: if isValidId(tenantId) && (isSuperAdmin() || isTenantMember(tenantId) || (isVerified() && resource.data.ownerUid == request.auth.uid));
+      allow list: if isBootstrappedSuperAdmin() || (isVerified() && resource.data.ownerUid == request.auth.uid);
+      allow create: if isValidId(tenantId) && isVerified() && isValidTenantWorkspace(incoming())
+        && incoming().tenantId == tenantId
+        && (isBootstrappedSuperAdmin() || incoming().ownerUid == request.auth.uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(tenantId) && isVerified() && isValidTenantWorkspace(incoming())
+        && incoming().tenantId == existing().tenantId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isTenantAdmin(tenantId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'tier', 'unitCount', 'pupmRateCents', 'brandingDomain', 'recertificationLeadDays', 'distributionSlaDays', 'updatedAt']);
+      allow delete: if isValidId(tenantId) && isSuperAdmin();
+
+      // 1. Resident Profiles (Strictly isolated from PROPERTY_OWNER_INVESTOR)
+      match /resident_profiles/{residentId} {
+        allow get: if isValidId(residentId) && (
+          isExperienceManager(tenantId) ||
+          isAuditObserver(tenantId) ||
+          (isResident(tenantId) && existing().residentUid == request.auth.uid)
+        );
+        allow list: if isBootstrappedSuperAdmin() || (
+          isVerified() && (
+            resource.data.tenantOwnerUid == request.auth.uid ||
+            resource.data.managerUid == request.auth.uid ||
+            resource.data.residentUid == request.auth.uid
+          )
+        );
+        allow create: if isValidId(residentId) && isVerified() && isValidResidentProfile(incoming())
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().tenantId == tenantId
+          && incoming().residentId == residentId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isExperienceManager(tenantId);
+        allow update: if isValidId(residentId) && isVerified() && isValidResidentProfile(incoming())
+          && incoming().tenantId == existing().tenantId
+          && incoming().residentId == existing().residentId
+          && incoming().residentUid == existing().residentUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isExperienceManager(tenantId) ||
+            (isResident(tenantId) && existing().residentUid == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['leaseStatus', 'updatedAt']))
+          );
+        allow delete: if isValidId(residentId) && isTenantAdmin(tenantId);
+      }
+
+      // 2. Owner Profiles (Strictly isolated from RESIDENT)
+      match /owner_profiles/{ownerId} {
+        allow get: if isValidId(ownerId) && (
+          isExperienceManager(tenantId) ||
+          isAuditObserver(tenantId) ||
+          (isPropertyOwner(tenantId) && existing().investorUid == request.auth.uid)
+        );
+        allow list: if isBootstrappedSuperAdmin() || (
+          isVerified() && (
+            resource.data.tenantOwnerUid == request.auth.uid ||
+            resource.data.investorUid == request.auth.uid
+          )
+        );
+        allow create: if isValidId(ownerId) && isVerified() && isValidOwnerProfile(incoming())
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().tenantId == tenantId
+          && incoming().ownerId == ownerId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isTenantAdmin(tenantId);
+        allow update: if isValidId(ownerId) && isVerified() && isValidOwnerProfile(incoming())
+          && incoming().tenantId == existing().tenantId
+          && incoming().ownerId == existing().ownerId
+          && incoming().investorUid == existing().investorUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isTenantAdmin(tenantId) ||
+            (isPropertyOwner(tenantId) && existing().investorUid == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['preferredDistributionMethod', 'updatedAt']))
+          );
+        allow delete: if isValidId(ownerId) && isTenantAdmin(tenantId);
+      }
+
+      // 3. 120-Day Income & Asset Verifications (Strictly isolated from PROPERTY_OWNER_INVESTOR)
+      match /verifications_120day/{verificationId} {
+        allow get: if isValidId(verificationId) && (
+          isExperienceManager(tenantId) ||
+          isAuditObserver(tenantId) ||
+          (isResident(tenantId) && existing().residentUid == request.auth.uid)
+        );
+        allow list: if isBootstrappedSuperAdmin() || (
+          isVerified() && (
+            resource.data.tenantOwnerUid == request.auth.uid ||
+            resource.data.managerUid == request.auth.uid ||
+            resource.data.residentUid == request.auth.uid
+          )
+        );
+        allow create: if isValidId(verificationId) && isVerified() && isValidVerificationCycle(incoming())
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().tenantId == tenantId
+          && incoming().verificationId == verificationId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isExperienceManager(tenantId);
+        allow update: if isValidId(verificationId) && isVerified() && isValidVerificationCycle(incoming())
+          && incoming().tenantId == existing().tenantId
+          && incoming().verificationId == existing().verificationId
+          && incoming().residentUid == existing().residentUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (isTenantAdmin(tenantId)) ||
+            (isExperienceManager(tenantId)
+              && existing().status != 'COMPLETED'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'plaidStatus', 'argyleStatus', 'workNumberStatus', 'lastDispatchChannel', 'updatedAt'])) ||
+            (isResident(tenantId) && existing().residentUid == request.auth.uid
+              && existing().status == 'AWAITING_CONSENT'
+              && incoming().status == 'CONSENT_SIGNED'
+              && existsAfter(/databases/$(database)/documents/tenants/$(tenantId)/verification_vault_releases/$(incoming().consentReleaseId))
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'consentReleaseId', 'consentExpiresAt', 'plaidStatus', 'argyleStatus', 'workNumberStatus', 'updatedAt']))
+          );
+        allow delete: if isValidId(verificationId) && isTenantAdmin(tenantId);
+      }
+
+      // 4. Signed Verification Releases Vault (Zero Unauthorized Outreach Enforcement)
+      match /verification_vault_releases/{releaseId} {
+        allow get: if isValidId(releaseId) && (
+          isExperienceManager(tenantId) ||
+          isAuditObserver(tenantId) ||
+          (isResident(tenantId) && existing().residentUid == request.auth.uid)
+        );
+        allow list: if isBootstrappedSuperAdmin() || (
+          isVerified() && (
+            resource.data.tenantOwnerUid == request.auth.uid ||
+            resource.data.residentUid == request.auth.uid
+          )
+        );
+        allow create: if isValidId(releaseId) && isVerified() && isValidVerificationRelease(incoming())
+          && exists(/databases/$(database)/documents/tenants/$(tenantId)/verifications_120day/$(incoming().verificationId))
+          && incoming().tenantId == tenantId
+          && incoming().releaseId == releaseId
+          && incoming().createdAt == request.time
+          && (
+            isTenantAdmin(tenantId) ||
+            (isResident(tenantId) && incoming().residentUid == request.auth.uid)
+          );
+        allow update: if isValidId(releaseId) && isVerified() && isValidVerificationRelease(incoming())
+          && incoming().tenantId == existing().tenantId
+          && incoming().releaseId == existing().releaseId
+          && incoming().createdAt == existing().createdAt
+          && (
+            isTenantAdmin(tenantId) ||
+            (isResident(tenantId) && existing().residentUid == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['revoked']))
+          );
+        allow delete: if false;
+      }
+
+      // 5. Payment Ledgers (Tokenized PCI-DSS & NACHA ACH)
+      match /payment_ledgers/{paymentId} {
+        allow get: if isValidId(paymentId) && (
+          isExperienceManager(tenantId) ||
+          isAuditObserver(tenantId) ||
+          (isResident(tenantId) && existing().residentUid == request.auth.uid)
+        );
+        allow list: if isBootstrappedSuperAdmin() || (
+          isVerified() && (
+            resource.data.tenantOwnerUid == request.auth.uid ||
+            resource.data.managerUid == request.auth.uid ||
+            resource.data.residentUid == request.auth.uid
+          )
+        );
+        allow create: if isValidId(paymentId) && isVerified() && isValidPaymentLedger(incoming())
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().tenantId == tenantId
+          && incoming().paymentId == paymentId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            isExperienceManager(tenantId) ||
+            (isResident(tenantId) && incoming().residentUid == request.auth.uid)
+          );
+        allow update: if isValidId(paymentId) && isVerified() && isValidPaymentLedger(incoming())
+          && incoming().tenantId == existing().tenantId
+          && incoming().paymentId == existing().paymentId
+          && incoming().residentUid == existing().residentUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && existing().status != 'SETTLED'
+          && isExperienceManager(tenantId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      // 6. Owner KPI Snapshots & Monthly Statements (Strictly isolated from RESIDENT)
+      match /kpi_snapshots/{snapshotId} {
+        allow get: if isValidId(snapshotId) && (
+          isExperienceManager(tenantId) ||
+          isAuditObserver(tenantId) ||
+          (isPropertyOwner(tenantId) && existing().investorUid == request.auth.uid)
+        );
+        allow list: if isBootstrappedSuperAdmin() || (
+          isVerified() && (
+            resource.data.tenantOwnerUid == request.auth.uid ||
+            resource.data.investorUid == request.auth.uid ||
+            resource.data.auditorUid == request.auth.uid
+          )
+        );
+        allow create: if isValidId(snapshotId) && isVerified() && isValidKpiSnapshot(incoming())
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().tenantId == tenantId
+          && incoming().snapshotId == snapshotId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isExperienceManager(tenantId);
+        allow update: if isValidId(snapshotId) && isVerified() && isValidKpiSnapshot(incoming())
+          && incoming().tenantId == existing().tenantId
+          && incoming().snapshotId == existing().snapshotId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isTenantAdmin(tenantId) ||
+            (isExperienceManager(tenantId) && existing().statementStatus != 'PUBLISHED'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['statementStatus', 'commentarySummary', 'capitalCallStatus', 'updatedAt']))
+          );
+        allow delete: if isValidId(snapshotId) && isTenantAdmin(tenantId);
+      }
+
+      // 7. Maintenance Work Orders
+      match /maintenance_orders/{orderId} {
+        allow get: if isValidId(orderId) && (
+          isExperienceManager(tenantId) ||
+          isAuditObserver(tenantId) ||
+          (isResident(tenantId) && existing().residentUid == request.auth.uid)
+        );
+        allow list: if isBootstrappedSuperAdmin() || (
+          isVerified() && (
+            resource.data.tenantOwnerUid == request.auth.uid ||
+            resource.data.managerUid == request.auth.uid ||
+            resource.data.residentUid == request.auth.uid
+          )
+        );
+        allow create: if isValidId(orderId) && isVerified() && isValidMaintenanceOrder(incoming())
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().tenantId == tenantId
+          && incoming().orderId == orderId
+          && incoming().status == 'OPEN'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            isExperienceManager(tenantId) ||
+            (isResident(tenantId) && incoming().residentUid == request.auth.uid)
+          );
+        allow update: if isValidId(orderId) && isVerified() && isValidMaintenanceOrder(incoming())
+          && incoming().tenantId == existing().tenantId
+          && incoming().orderId == existing().orderId
+          && incoming().residentUid == existing().residentUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isTenantAdmin(tenantId) ||
+            (existing().status != 'COMPLETED' && isExperienceManager(tenantId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'priority', 'updatedAt']))
+          );
+        allow delete: if isValidId(orderId) && isTenantAdmin(tenantId);
+      }
+
+      // 8. Document Repository & SHA-256 Chain of Custody
+      match /document_registry/{documentId} {
+        allow get: if isValidId(documentId) && (
+          isExperienceManager(tenantId) ||
+          isAuditObserver(tenantId) ||
+          (isResident(tenantId) && existing().accessScope == 'RESIDENT_PERSONAL' && existing().ownerUid == request.auth.uid) ||
+          (isPropertyOwner(tenantId) && existing().accessScope == 'OWNER_SCOPED_VAULT' && existing().ownerUid == request.auth.uid)
+        );
+        allow list: if isBootstrappedSuperAdmin() || (
+          isVerified() && (
+            resource.data.tenantOwnerUid == request.auth.uid ||
+            resource.data.ownerUid == request.auth.uid ||
+            resource.data.auditorUid == request.auth.uid
+          )
+        );
+        allow create: if isValidId(documentId) && isVerified() && isValidDocumentRecord(incoming())
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().tenantId == tenantId
+          && incoming().documentId == documentId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            isExperienceManager(tenantId) ||
+            (isResident(tenantId) && incoming().ownerUid == request.auth.uid && incoming().accessScope == 'RESIDENT_PERSONAL')
+          );
+        allow update: if isValidId(documentId) && isVerified() && isValidDocumentRecord(incoming())
+          && incoming().tenantId == existing().tenantId
+          && incoming().documentId == existing().documentId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isTenantAdmin(tenantId) ||
+            (existing().integrityStatus != 'LOCKED_CHECKSUM_MISMATCH'
+              && isExperienceManager(tenantId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['integrityStatus', 'updatedAt']))
+          );
+        allow delete: if isValidId(documentId) && isTenantAdmin(tenantId);
+      }
+
+      // 9. Immutable Append-Only Audit Trail
+      match /audit_logs/{logId} {
+        allow get: if isValidId(logId) && (
+          isExperienceManager(tenantId) ||
+          isAuditObserver(tenantId)
+        );
+        allow list: if isBootstrappedSuperAdmin() || (
+          isVerified() && (
+            resource.data.tenantOwnerUid == request.auth.uid ||
+            resource.data.auditorUid == request.auth.uid ||
+            resource.data.managerUid == request.auth.uid
+          )
+        );
+        allow create: if isValidId(logId) && isVerified() && isValidAuditLog(incoming())
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().tenantId == tenantId
+          && incoming().logId == logId
+          && incoming().actorUid == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+  }
+}
